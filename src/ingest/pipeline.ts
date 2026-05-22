@@ -278,14 +278,12 @@ export class IngestionPipeline {
  * Create an ingestion pipeline from project context and config
  */
 export async function createIngestionPipeline(
-  projectPath: string,
-  config: any // Importing the Config type directly causes circular issues, so we use any
+  projectContext: ProjectContext,
+  config: any
 ): Promise<IngestionPipeline> {
-  const { createProjectContext } = await import("../core/project.js");
   const { createEmbedder } = await import("../core/embedder.js");
   const { SqliteAdapter } = await import("../adapters/sqlite.js");
 
-  const projectContext = await createProjectContext(projectPath);
   const embedder = createEmbedder(config);
 
   const modelName = config.embedding?.model || "Xenova/all-MiniLM-L6-v2";

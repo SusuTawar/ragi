@@ -92,7 +92,49 @@ export class SqliteAdapter implements VectorStoreAdapter {
       USING vec0(embedding float[${this.dimensionValue}]);
     `);
 
+    this.migrateProjectId();
+
     this.initialized = true;
+  }
+
+  /**
+   * Migrate project_id values from legacy path-based IDs to identifier-based IDs.
+   * In single-project databases, there is typically only one old project_id value.
+   * When the current projectId differs from what's stored, rewrite all rows in-place.
+   */
+  private migrateProjectId(): void {
+    const storedIds = this.db.prepare(
+      `SELECT DISTINCT project_id FROM documents`
+    ).all() as Array<{ project_id: string }>;
+
+    if (storedIds.length === 0) {
+      return;
+    }
+
+    const fileIds = this.db.prepare(
+      `SELECT DISTINCT project_id FROM indexed_files`
+    ).all() as Array<{ project_id: string }>;
+
+    const allOldIds = new Set([
+      ...storedIds.map((r) => r.project_id),
+      ...fileIds.map((r) => r.project_id),
+    ]);
+
+    if (allOldIds.size === 1 && allOldIds.has(this.projectId)) {
+      return;
+    }
+
+    const migrateTable = (table: string) => {
+      for (const oldId of allOldIds) {
+        if (oldId === this.projectId) continue;
+        this.db.prepare(
+          `UPDATE ${table} SET project_id = ? WHERE project_id = ?`
+        ).run(this.projectId, oldId);
+      }
+    };
+
+    migrateTable("documents");
+    migrateTable("indexed_files");
   }
 
   private ensureColumn(table: string, column: string, definition: string) {

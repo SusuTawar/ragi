@@ -645,7 +645,7 @@ async function testLocalNonInteractiveFallbackDetection() {
     const fakeHome = join(tempDir, 'home');
     mkdirSync(join(process.cwd(), '.agents', 'skills'), { recursive: true });
     const parsed = parseArgs([]);
-    const { result, logs } = await captureConsole(() => runInit(parsed, { home: fakeHome }));
+    const { result, logs } = await captureConsole(() => runInit(parsed, { home: fakeHome, interactive: false }));
 
     assert.deepEqual([...result.selectedAgents].sort(), ['cline', 'codex', 'cursor', 'opencode']);
     assert.ok(logs.some((line) => line.includes('Interactive agent selection skipped because no TTY is available.')));
@@ -657,7 +657,7 @@ async function testNoDocsSuppressesDocUpdates() {
   await withTempDir(async (tempDir) => {
     const fakeHome = join(tempDir, 'home');
     const parsed = parseArgs(['-a=codex', '--no-docs']);
-    const { result, logs } = await captureConsole(() => runInit(parsed, { home: fakeHome }));
+    const { result, logs } = await captureConsole(() => runInit(parsed, { home: fakeHome, interactive: false }));
 
     assert.equal(result.didUpdateDocs, false);
     assert.ok(!logs.some((line) => line.includes('AGENTS.md not found.')));
@@ -680,7 +680,7 @@ async function testGlobalInitAutodetectsGlobalAgentOnce() {
     const fakeHome = join(tempDir, 'home');
     mkdirSync(join(fakeHome, '.codex', 'skills'), { recursive: true });
     const parsed = parseArgs(['--global', '--force']);
-    const { result, logs } = await captureConsole(() => runInit(parsed, { home: fakeHome }));
+    const { result, logs } = await captureConsole(() => runInit(parsed, { home: fakeHome, interactive: false }));
 
     assert.equal(result.scope, 'global');
     assert.ok(!logs.some((line) => line.includes('Choose which agents are used in this project:')));

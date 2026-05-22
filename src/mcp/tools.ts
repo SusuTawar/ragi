@@ -6,7 +6,7 @@ import type { Tool as McpTool } from "@modelcontextprotocol/sdk/types.js";
 import { createIngestionPipeline } from "../ingest/pipeline.js";
 import type { SqliteAdapter } from "../adapters/sqlite.js";
 import { loadConfig } from "../core/config.js";
-import { createProjectContext } from "../core/project.js";
+import { createProjectContext, isPathAllowed } from "../core/project.js";
 import { rerankSearchResults } from "../core/search.js";
 
 // Helper to safely get error message
@@ -90,9 +90,9 @@ export async function ragIndexHandler(args: any) {
     
     // Create project context
     const projectContext = await createProjectContext(projectPath);
-    
+
     // Create ingestion pipeline
-    pipeline = await createIngestionPipeline(projectPath, config);
+    pipeline = await createIngestionPipeline(projectContext, config);
     
     // Index specific paths or entire project
     if (paths.length > 0) {
@@ -211,30 +211,22 @@ export async function ragListProjectsHandler(args: any) {
   try {
     const { projectPath } = args;
     
-    // If projectPath is provided, validate it and return info
-    // If not provided, return info about current directory
-    const targetPath = projectPath || ".";
-    
-    // Import project utilities
-    const { sanitizePath, generateProjectId, isPathAllowed, createProjectContext } = await import("../core/project.js");
-    
     // Validate path if provided
     if (projectPath) {
       try {
-        const sanitized = sanitizePath(projectPath);
-        const isAllowed = isPathAllowed(projectPath);
-        const projectId = generateProjectId(sanitized);
+        const projectContext = await createProjectContext(projectPath);
         
         return {
           content: [
             {
               type: "text",
               text: JSON.stringify({
-                projectPath: sanitized,
-                projectId: projectId,
+                projectPath: projectContext.path,
+                projectId: projectContext.id,
                 isValid: true,
-                isAllowed: isAllowed,
-                ragDirectory: `${sanitized}/.rag`,
+                isAllowed: isPathAllowed(projectPath),
+                ragDirectory: projectContext.ragDir,
+                identifiers: projectContext.identifiers,
                 message: "Project path is valid and accessible"
               }, null, 2)
             }
@@ -259,9 +251,7 @@ export async function ragListProjectsHandler(args: any) {
       // Return current directory info
       const cwd = process.cwd();
       try {
-        const sanitized = sanitizePath(cwd);
-        const isAllowed = isPathAllowed(cwd);
-        const projectId = generateProjectId(sanitized);
+        const projectContext = await createProjectContext(cwd);
         
         return {
           content: [
@@ -269,10 +259,11 @@ export async function ragListProjectsHandler(args: any) {
               type: "text",
               text: JSON.stringify({
                 currentDirectory: cwd,
-                sanitizedPath: sanitized,
-                projectId: projectId,
-                isAllowed: isAllowed,
-                ragDirectory: `${sanitized}/.rag`,
+                sanitizedPath: projectContext.path,
+                projectId: projectContext.id,
+                isAllowed: isPathAllowed(cwd),
+                ragDirectory: projectContext.ragDir,
+                identifiers: projectContext.identifiers,
                 message: "Current directory information"
               }, null, 2)
             }
