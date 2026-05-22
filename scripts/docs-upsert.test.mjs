@@ -36,13 +36,15 @@ function createWizardStub(overrides = {}) {
       cancelled: false,
       selectedAgentIds: detectedAgentIds,
     }),
-    pickSkillActions: async ({ skillStatuses }) => Object.fromEntries(skillStatuses.map((status) => {
+    pickSkillActions: async ({ skillStatuses, selectedAgentIds = [] }) => Object.fromEntries(skillStatuses.map((status) => {
+      if (!selectedAgentIds.includes(status.agentId) && selectedAgentIds.length > 0) return [status.agentId, 'ignore'];
       if (status.status === 'missing') return [status.agentId, 'install'];
       if (status.status === 'outdated' || status.status === 'invalid') return [status.agentId, 'update'];
       return [status.agentId, 'current'];
     })),
     pickMcpActions: async ({ mcpStatuses }) => Object.fromEntries(mcpStatuses.map((status) => {
       if (status.status === 'configured') return [status.agentId, 'configured'];
+      if (status.status === 'unsupported') return [status.agentId, 'unsupported'];
       if (status.status === 'unknown') return [status.agentId, 'manual'];
       return [status.agentId, 'configure'];
     })),
@@ -219,6 +221,7 @@ async function testInteractiveAgentGroupsCollapseSharedAgentsDirectory() {
   assert.equal(groups[0].id, 'shared-agents-skills');
   assert.deepEqual(groups[0].agentIds, ['opencode', 'cursor', 'cline', 'codex']);
   assert.ok(groups[0].label.includes('.agents/skills'));
+  assert.ok(!groups[0].label.includes('[full]'));
   assert.deepEqual(groups.slice(1).map((group) => group.id), ['claude-code', 'goose']);
 }
 
@@ -247,8 +250,8 @@ async function testInteractiveMcpGroupsCollapseSharedTarget() {
 
   assert.equal(groups.length, 2);
   assert.deepEqual(groups[0].agentIds, ['cursor', 'cline']);
-  assert.ok(groups[0].label.includes('configure automatically'));
-  assert.ok(groups[1].label.includes('show manual instructions'));
+  assert.ok(groups[0].label.startsWith('+ '));
+  assert.ok(groups[1].label.startsWith('? '));
 }
 
 async function testMcpFollowUpInstructions() {
@@ -331,6 +334,30 @@ async function testGetMcpRegistrationStatus() {
       home: fakeHome,
     });
     assert.equal(gooseConfigured.status, 'configured');
+  });
+}
+
+async function testSkillsOnlyHarnessSkipsMcpAutomation() {
+  await withTempDir(async (tempDir) => {
+    const fakeHome = join(tempDir, 'home');
+    const status = getMcpRegistrationStatus('gemini-cli', 'global', {
+      cwd: tempDir,
+      home: fakeHome,
+    });
+
+    assert.equal(status.status, 'unsupported');
+
+    const parsed = parseArgs(['-a=gemini-cli', '--no-docs']);
+    const { result, logs } = await captureConsole(() => runInit(parsed, {
+      interactive: true,
+      wizard: createWizardStub({
+        pickGlobalConfig: async () => ({ action: 'skip', preset: 'transformers_js', model: '' }),
+      }),
+      home: fakeHome,
+    }));
+
+    assert.equal(result.mcpResults[0].status, 'unsupported');
+    assert.ok(logs.some((line) => line.includes('MCP automation is not yet supported')));
   });
 }
 
@@ -556,17 +583,21 @@ async function testLocalInteractiveInitChoosesMultipleAgents() {
     const { result, logs } = await captureConsole(() => runInit(parsed, {
       interactive: true,
       wizard: createWizardStub({
-        pickAgents: async () => ({ cancelled: false, selectedAgentIds: ['opencode', 'cursor'] }),
+        pickSkillActions: async ({ skillStatuses }) => Object.fromEntries(skillStatuses.map((status) => {
+          if (status.agentId === 'opencode') return [status.agentId, 'install'];
+          if (status.agentId === 'cursor') return [status.agentId, 'install'];
+          return [status.agentId, 'ignore'];
+        })),
         pickGlobalConfig: async () => ({ action: 'skip', preset: 'transformers_js', model: '' }),
       }),
       home: fakeHome,
     }));
 
     assert.equal(result.scope, 'local');
-    assert.deepEqual(result.selectedAgents, ['opencode', 'cursor']);
+    assert.deepEqual([...result.selectedAgents].sort(), ['cursor', 'opencode']);
     assert.equal(result.didUpdateDocs, true);
     assert.equal(result.globalConfigResult.action, 'skipped');
-    assert.ok(logs.some((line) => line.includes('Selected: OpenCode, Cursor')));
+    assert.ok(logs.some((line) => line.includes('Selected:') && line.includes('OpenCode') && line.includes('Cursor')));
     assert.ok(existsSync(join(fakeHome, '.config', 'opencode', 'opencode.json')));
     assert.ok(existsSync(join(fakeHome, '.cursor', 'mcp.json')));
   });
@@ -587,7 +618,7 @@ async function testLocalInteractiveInitUsesDetectedDefaults() {
 
     assert.equal(result.scope, 'local');
     assert.equal(result.didUpdateDocs, true);
-    assert.deepEqual(result.selectedAgents, ['opencode', 'cursor', 'cline', 'codex']);
+    assert.deepEqual([...result.selectedAgents].sort(), ['cline', 'codex', 'cursor', 'opencode']);
   });
 }
 
@@ -598,7 +629,7 @@ async function testLocalInteractiveInitCancelsWithoutDefaults() {
     const { result } = await captureConsole(() => runInit(parsed, {
       interactive: true,
       wizard: createWizardStub({
-        pickAgents: async () => ({ cancelled: true, selectedAgentIds: [] }),
+        pickSkillActions: async () => null,
       }),
       home: fakeHome,
     }));
@@ -616,7 +647,7 @@ async function testLocalNonInteractiveFallbackDetection() {
     const parsed = parseArgs([]);
     const { result, logs } = await captureConsole(() => runInit(parsed, { home: fakeHome }));
 
-    assert.deepEqual(result.selectedAgents, ['opencode', 'cursor', 'cline', 'codex']);
+    assert.deepEqual([...result.selectedAgents].sort(), ['cline', 'codex', 'cursor', 'opencode']);
     assert.ok(logs.some((line) => line.includes('Interactive agent selection skipped because no TTY is available.')));
     assert.equal(result.globalConfigResult.action, 'printed');
   });
@@ -639,7 +670,7 @@ async function testGlobalInitAutodetectsGlobalAgentOnce() {
     scope: 'global',
     options: {
       home: 'C:\\fake-home',
-      exists: (filePath) => filePath === join('C:\\fake-home', '.codex', 'skills'),
+      exists: (filePath) => filePath === join('C:\\fake-home', '.codex'),
     },
   });
 
@@ -665,13 +696,17 @@ async function testInteractiveMcpAcceptConfiguresSupportedAgents() {
     const { result, logs } = await captureConsole(() => runInit(parsed, {
       interactive: true,
       wizard: createWizardStub({
-        pickAgents: async () => ({ cancelled: false, selectedAgentIds: ['opencode', 'cursor'] }),
+        pickSkillActions: async ({ skillStatuses }) => Object.fromEntries(skillStatuses.map((status) => {
+          if (status.agentId === 'opencode') return [status.agentId, 'install'];
+          if (status.agentId === 'cursor') return [status.agentId, 'install'];
+          return [status.agentId, 'ignore'];
+        })),
         pickGlobalConfig: async () => ({ action: 'skip', preset: 'transformers_js', model: '' }),
       }),
       home: fakeHome,
     }));
 
-    assert.deepEqual(result.selectedAgents, ['opencode', 'cursor']);
+    assert.deepEqual([...result.selectedAgents].sort(), ['cursor', 'opencode']);
     assert.ok(existsSync(join(fakeHome, '.config', 'opencode', 'opencode.json')));
     assert.ok(existsSync(join(fakeHome, '.cursor', 'mcp.json')));
     assert.ok(!existsSync(join(tempDir, 'opencode.json')));
@@ -710,14 +745,18 @@ async function testInteractiveInitOnlyPrintsManualForUnknownMcpStatus() {
     const { logs } = await captureConsole(() => runInit(parsed, {
       interactive: true,
       wizard: createWizardStub({
-        pickAgents: async () => ({ cancelled: false, selectedAgentIds: ['claude-code', 'roo'] }),
+        pickSkillActions: async ({ skillStatuses }) => Object.fromEntries(skillStatuses.map((status) => {
+          if (status.agentId === 'claude-code') return [status.agentId, 'install'];
+          if (status.agentId === 'roo') return [status.agentId, 'install'];
+          return [status.agentId, 'ignore'];
+        })),
         pickGlobalConfig: async () => ({ action: 'skip', preset: 'transformers_js', model: '' }),
       }),
       home: fakeHome,
     }));
 
-    assert.ok(logs.some((line) => line.includes('Claude Code: configure MCP manually.')));
-    assert.ok(logs.some((line) => line.includes('Roo Code: configure MCP manually.')));
+    assert.ok(logs.some((line) => line.includes('Claude Code: manual MCP setup')));
+    assert.ok(logs.some((line) => line.includes('Roo Code: manual MCP setup')));
   });
 }
 
@@ -733,7 +772,7 @@ async function testInteractiveMcpDeclinePrintsInstructions() {
       home: fakeHome,
     }));
 
-    assert.ok(logs.some((line) => line.includes('configure MCP manually')));
+    assert.ok(logs.some((line) => line.includes('manual MCP setup')));
     assert.ok(logs.some((line) => line.includes('~/.cursor\\mcp.json') || line.includes('~/.cursor/mcp.json') || line.includes('.cursor\\mcp.json') || line.includes('.cursor/mcp.json')));
   });
 }
@@ -766,7 +805,7 @@ async function testManualOnlyMcpAgentPrintsInstructions() {
       home: fakeHome,
     }));
 
-    assert.ok(logs.some((line) => line.includes('Roo Code: configure MCP manually.')));
+    assert.ok(logs.some((line) => line.includes('Roo Code: manual MCP setup')));
     assert.ok(logs.some((line) => line.includes('Roo Code MCP settings')));
   });
 }
@@ -797,9 +836,7 @@ async function testExplicitAgentInstallsWithoutDetection() {
     const { result, logs } = await captureConsole(() => runInit(parsed, {
       interactive: true,
       wizard: createWizardStub({
-        pickAgents: async () => {
-          throw new Error('pickAgents should not be called for explicit agent installs');
-        },
+        pickSkillActions: async ({ skillStatuses }) => Object.fromEntries(skillStatuses.map((status) => [status.agentId, 'install'])),
       }),
       home: fakeHome,
     }));
@@ -812,6 +849,26 @@ async function testExplicitAgentInstallsWithoutDetection() {
 async function testUpdateMcpScriptExistsInPackageScripts() {
   const packageJson = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf-8'));
   assert.equal(packageJson.scripts['mcp:update'], 'node scripts/update-mcp.mjs');
+}
+
+async function testResolveDetectedAgentsSupportsCuratedHarnessPaths() {
+  const detected = resolveDetectedAgents({
+    scope: 'global',
+    options: {
+      home: 'C:\\fake-home',
+      exists: (filePath) => (
+        filePath === join('C:\\fake-home', '.config', 'amp')
+        || filePath === join('C:\\fake-home', '.qoder')
+        || filePath === join('C:\\fake-home', '.kiro')
+        || filePath === join('C:\\fake-home', '.trae')
+      ),
+    },
+  });
+
+  assert.ok(detected.includes('amp'));
+  assert.ok(detected.includes('qoder'));
+  assert.ok(detected.includes('kiro'));
+  assert.ok(detected.includes('trae'));
 }
 
 async function testInteractiveReviewBackRevisitsConfigChoice() {
@@ -876,8 +933,10 @@ async function testInteractiveMixedSkillAndMcpActions() {
     const { result } = await captureConsole(() => runInit(parsed, {
       interactive: true,
       wizard: createWizardStub({
-        pickAgents: async () => ({ cancelled: false, selectedAgentIds: ['opencode', 'cursor'] }),
-        pickSkillActions: async () => ({ opencode: 'skip', cursor: 'install' }),
+        pickSkillActions: async ({ skillStatuses }) => Object.fromEntries(skillStatuses.map((status) => {
+          if (status.agentId === 'cursor') return [status.agentId, 'install'];
+          return [status.agentId, 'ignore'];
+        })),
         pickMcpActions: async () => ({ opencode: 'skip', cursor: 'configure' }),
         pickGlobalConfig: async () => ({ action: 'skip', preset: 'transformers_js', model: '' }),
       }),
@@ -885,10 +944,36 @@ async function testInteractiveMixedSkillAndMcpActions() {
     }));
 
     assert.equal(result.installed, 1);
-    assert.equal(result.skipped >= 1, true);
+    assert.equal(result.skipped, 0);
     assert.ok(existsSync(join(tempDir, '.agents', 'skills', 'ragi', 'SKILL.md')));
     assert.ok(existsSync(join(fakeHome, '.cursor', 'mcp.json')));
     assert.ok(!existsSync(join(fakeHome, '.config', 'opencode', 'opencode.json')));
+  });
+}
+
+async function testSharedSkillDirectoryInstallsOnlyOnce() {
+  await withTempDir(async (tempDir) => {
+    const fakeHome = join(tempDir, 'home');
+    const parsed = parseArgs([]);
+
+    const { result, logs } = await captureConsole(() => runInit(parsed, {
+      interactive: true,
+      wizard: createWizardStub({
+        pickSkillActions: async ({ skillStatuses }) => Object.fromEntries(skillStatuses.map((status) => {
+          if (status.agentId === 'opencode') return [status.agentId, 'install'];
+          if (status.agentId === 'cursor') return [status.agentId, 'install'];
+          return [status.agentId, 'ignore'];
+        })),
+        pickMcpActions: async () => ({ opencode: 'skip', cursor: 'skip' }),
+        pickGlobalConfig: async () => ({ action: 'skip', preset: 'transformers_js', model: '' }),
+      }),
+      home: fakeHome,
+    }));
+
+    assert.equal(result.installed, 1);
+    assert.ok(result.skillResults.some((entry) => entry.reason === 'shared-target'));
+    assert.ok(logs.some((line) => line.includes('shared target')));
+    assert.ok(existsSync(join(tempDir, '.agents', 'skills', 'ragi', 'SKILL.md')));
   });
 }
 
@@ -923,8 +1008,8 @@ async function testFormatWizardPlanIncludesManualAndDocsSummary() {
     },
   }, { scope: 'local', isGlobal: false, flags: {} });
 
-  assert.ok(text.includes('Cursor -> install'));
-  assert.ok(text.includes('Goose -> manual'));
+  assert.ok(text.includes('install: Cursor'));
+  assert.ok(text.includes('manual: Goose'));
   assert.ok(text.includes('AGENTS.md -> create'));
 }
 
@@ -941,6 +1026,7 @@ async function run() {
   await testMcpFollowUpInstructions();
   await testConfigureMcpForAgentByScope();
   await testGetMcpRegistrationStatus();
+  await testSkillsOnlyHarnessSkipsMcpAutomation();
   await testGlobalConfigStatusAndScaffold();
   await testMaybeScaffoldGlobalConfigSkipsValidFile();
   await testMaybeScaffoldGlobalConfigCreatesMissingFile();
@@ -967,9 +1053,11 @@ async function run() {
   await testExistingProjectOverridesAreLeftUntouched();
   await testExplicitAgentInstallsWithoutDetection();
   await testUpdateMcpScriptExistsInPackageScripts();
+  await testResolveDetectedAgentsSupportsCuratedHarnessPaths();
   await testInteractiveReviewBackRevisitsConfigChoice();
   await testInteractiveCancelBeforeApplyMakesNoChanges();
   await testInteractiveMixedSkillAndMcpActions();
+  await testSharedSkillDirectoryInstallsOnlyOnce();
   await testProviderPresetScaffoldsChosenConfig();
   await testFormatWizardPlanIncludesManualAndDocsSummary();
 }

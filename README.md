@@ -4,7 +4,7 @@ Local-first RAG indexing and semantic search MCP server.
 
 Requires Node 22 or newer.
 
-Published/runtime usage is Node-first. Maintainers can still use Bun locally if they prefer, for example `bun install` and `bun run <script>`.
+Published/runtime usage is Node-first. `bunx` is not supported (bunx does not properly install transitive dependencies of published packages).
 
 ## Quick Start
 
@@ -22,14 +22,6 @@ npx -y @susutawar/ragi@latest
 # Or install globally, then run the bin directly
 npm install -g @susutawar/ragi
 ragi
-```
-
-If you prefer Bun locally, the equivalent maintainer flow still works:
-
-```bash
-bun install
-bun run build
-bun run test
 ```
 
 ## Usage
@@ -50,6 +42,7 @@ npm run mcp:update
 
 `npx -y @susutawar/ragi@latest init` now:
 - asks which agent(s) are used in the current project,
+- supports a broader curated harness matrix with `full`, `manual MCP`, and `skills only` support tiers,
 - checks whether the installed `ragi` skill is missing, current, or outdated before copying,
 - checks whether `ragi` is already registered with the selected agent host(s) before offering MCP setup,
 - checks `~/.config/ragi/config.json` and can scaffold it when missing or invalid,
@@ -102,3 +95,7 @@ If Node reports a `sharp.node` error while using the default `transformers_js` e
 - avoid mixing `bun install` and `npm install` in the same `node_modules`
 - reinstall dependencies with the same package manager you plan to run with
 - if you use `npx -y @susutawar/ragi@latest`, let npm resolve a fresh package install instead of reusing a mixed local install
+
+`bunx @susutawar/ragi` is not supported because `bunx` does not install transitive dependencies of published packages. Use `npx` instead.
+
+When running `npx @susutawar/ragi` from inside this repo (development), run `npm install` first — the `postinstall` script creates a local bin shim so `npx` resolves correctly on Windows.

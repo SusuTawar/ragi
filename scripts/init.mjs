@@ -17,9 +17,14 @@ import { checkbox, confirm, input, select } from '@inquirer/prompts';
 const PACKAGE_NAME = '@susutawar/ragi';
 const NPX_PACKAGE_SPEC = `${PACKAGE_NAME}@latest`;
 const BIN_NAME = 'ragi';
-const PKG_VERSION = '0.1.2';
+const PKG_VERSION = '0.1.3';
 const SKILL_NAME = 'ragi';
-const GLOBAL_PROJECTS_DIR = join(homedir(), '.ragi', 'projects');
+const HOME_DIR = homedir();
+const CONFIG_HOME = process.env.XDG_CONFIG_HOME?.trim() || join(HOME_DIR, '.config');
+const CLAUDE_HOME = process.env.CLAUDE_CONFIG_DIR?.trim() || join(HOME_DIR, '.claude');
+const CODEX_HOME = process.env.CODEX_HOME?.trim() || join(HOME_DIR, '.codex');
+const VIBE_HOME = process.env.VIBE_HOME?.trim() || join(HOME_DIR, '.vibe');
+const GLOBAL_PROJECTS_DIR = join(HOME_DIR, '.ragi', 'projects');
 const GLOBAL_CONFIG_DIR = join('.config', BIN_NAME);
 const GLOBAL_CONFIG_PATH = join(GLOBAL_CONFIG_DIR, 'config.json');
 const SCRIPT_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -40,48 +45,121 @@ const GLOBAL_CONFIG_PRESETS = {
   },
 };
 
+function createAgent(name, local, global, options = {}) {
+  return {
+    name,
+    local,
+    global,
+    support: options.support ?? 'skills-only',
+    mcpMode: options.mcpMode ?? 'none',
+    detect: options.detect ?? {},
+    showInUniversalList: options.showInUniversalList ?? true,
+  };
+}
+
 // Agent configurations (from vercel-labs/skills reference)
 const AGENTS = {
-  'opencode': {
-    local: '.agents/skills',
-    global: '.config/opencode/skills',
-    name: 'OpenCode'
-  },
-  'claude-code': {
-    local: '.claude/skills',
-    global: '.claude/skills',
-    name: 'Claude Code'
-  },
-  'cursor': {
-    local: '.agents/skills',
-    global: '.cursor/skills',
-    name: 'Cursor'
-  },
-  'roo': {
-    local: '.roo/skills',
-    global: '.roo/skills',
-    name: 'Roo Code'
-  },
-  'windsurf': {
-    local: '.windsurf/skills',
-    global: '.codeium/windsurf/skills',
-    name: 'Windsurf'
-  },
-  'goose': {
-    local: '.goose/skills',
-    global: '.config/goose/skills',
-    name: 'Goose'
-  },
-  'cline': {
-    local: '.agents/skills',
-    global: '.cline/skills',
-    name: 'Cline'
-  },
-  'codex': {
-    local: '.agents/skills',
-    global: '.codex/skills',
-    name: 'Codex'
-  }
+  'aider-desk': createAgent('AiderDesk', '.aider-desk/skills', '.aider-desk/skills', {
+    detect: { global: ['.aider-desk'] },
+  }),
+  'amp': createAgent('Amp', '.agents/skills', join('.config', 'agents', 'skills'), {
+    detect: { local: [], global: [join('.config', 'amp')] },
+  }),
+  'antigravity': createAgent('Antigravity', '.agents/skills', join('.gemini', 'antigravity', 'skills'), {
+    detect: { local: [], global: [join('.gemini', 'antigravity')] },
+  }),
+  'augment': createAgent('Augment', '.augment/skills', '.augment/skills', {
+    detect: { global: ['.augment'] },
+  }),
+  'claude-code': createAgent('Claude Code', '.claude/skills', join('.claude', 'skills'), {
+    support: 'manual-mcp',
+    mcpMode: 'manual',
+    detect: { global: ['.claude'] },
+  }),
+  'cline': createAgent('Cline', '.agents/skills', '.cline/skills', {
+    support: 'full',
+    mcpMode: 'file',
+    detect: { global: ['.cline'] },
+  }),
+  'codex': createAgent('Codex', '.agents/skills', '.codex/skills', {
+    support: 'full',
+    mcpMode: 'file',
+    detect: { global: ['.codex', '/etc/codex'] },
+  }),
+  'continue': createAgent('Continue', '.continue/skills', '.continue/skills', {
+    detect: { local: ['.continue'], global: ['.continue'] },
+  }),
+  'cursor': createAgent('Cursor', '.agents/skills', '.cursor/skills', {
+    support: 'full',
+    mcpMode: 'file',
+    detect: { global: ['.cursor'] },
+  }),
+  'deepagents': createAgent('Deep Agents', '.agents/skills', join('.deepagents', 'agent', 'skills'), {
+    detect: { local: [], global: ['.deepagents'] },
+  }),
+  'devin': createAgent('Devin for Terminal', '.devin/skills', join('.config', 'devin', 'skills'), {
+    detect: { global: [join('.config', 'devin')] },
+  }),
+  'gemini-cli': createAgent('Gemini CLI', '.agents/skills', join('.gemini', 'skills'), {
+    detect: { local: [], global: ['.gemini'] },
+  }),
+  'github-copilot': createAgent('GitHub Copilot', '.agents/skills', '.copilot/skills', {
+    detect: { local: [], global: ['.copilot'] },
+  }),
+  'goose': createAgent('Goose', '.goose/skills', join('.config', 'goose', 'skills'), {
+    support: 'full',
+    mcpMode: 'file',
+    detect: { global: [join('.config', 'goose')] },
+  }),
+  'junie': createAgent('Junie', '.junie/skills', '.junie/skills', {
+    detect: { global: ['.junie'] },
+  }),
+  'kilo': createAgent('Kilo Code', '.kilocode/skills', '.kilocode/skills', {
+    detect: { global: ['.kilocode'] },
+  }),
+  'kiro': createAgent('Kiro', '.kiro/skills', '.kiro/skills', {
+    detect: { global: ['.kiro'] },
+  }),
+  'mistral-vibe': createAgent('Mistral Vibe', '.vibe/skills', join('.vibe', 'skills'), {
+    detect: { global: ['.vibe'] },
+  }),
+  'opencode': createAgent('OpenCode', '.agents/skills', join('.config', 'opencode', 'skills'), {
+    support: 'full',
+    mcpMode: 'file',
+    detect: { global: [join('.config', 'opencode')] },
+  }),
+  'openhands': createAgent('OpenHands', '.openhands/skills', '.openhands/skills', {
+    detect: { global: ['.openhands'] },
+  }),
+  'qoder': createAgent('Qoder', '.qoder/skills', '.qoder/skills', {
+    detect: { global: ['.qoder'] },
+  }),
+  'qwen-code': createAgent('Qwen Code', '.qwen/skills', '.qwen/skills', {
+    detect: { global: ['.qwen'] },
+  }),
+  'replit': createAgent('Replit', '.agents/skills', join('.config', 'agents', 'skills'), {
+    detect: { local: ['.replit'], global: [] },
+    showInUniversalList: false,
+  }),
+  'roo': createAgent('Roo Code', '.roo/skills', '.roo/skills', {
+    support: 'manual-mcp',
+    mcpMode: 'manual',
+    detect: { global: ['.roo'] },
+  }),
+  'rovodev': createAgent('Rovo Dev', '.rovodev/skills', '.rovodev/skills', {
+    detect: { global: ['.rovodev'] },
+  }),
+  'trae': createAgent('Trae', '.trae/skills', '.trae/skills', {
+    detect: { global: ['.trae'] },
+  }),
+  'warp': createAgent('Warp', '.agents/skills', join('.agents', 'skills'), {
+    detect: { local: [], global: ['.warp'] },
+  }),
+  'windsurf': createAgent('Windsurf', '.windsurf/skills', join('.codeium', 'windsurf', 'skills'), {
+    support: 'full',
+    mcpMode: 'file',
+    detect: { global: [join('.codeium', 'windsurf')] },
+  }),
 };
 
 const MCP_ADAPTERS = {
@@ -194,6 +272,25 @@ function error(msg) { console.error(`Error: ${msg}`); }
 function warn(msg) { console.warn(`Warning: ${msg}`); }
 function info(msg) { console.log(`  ${msg}`); }
 function listAgentIds() { return Object.keys(AGENTS); }
+function getAgentSupport(agentId) { return AGENTS[agentId]?.support ?? 'skills-only'; }
+export function getAgentMcpMode(agentId) { return AGENTS[agentId]?.mcpMode ?? 'none'; }
+function formatSupportLabel(agentId) {
+  const support = getAgentSupport(agentId);
+  if (support === 'full') return 'full';
+  if (support === 'manual-mcp') return 'manual MCP';
+  return 'skills only';
+}
+
+function formatSkillSelectionLabel(status) {
+  const agentName = AGENTS[status.agentId]?.name ?? status.agentId;
+  if (status.status === 'missing') {
+    return `+ ${agentName}`;
+  }
+  if (status.status === 'outdated' || status.status === 'invalid') {
+    return `~ ${agentName}`;
+  }
+  return `= ${agentName}`;
+}
 
 function getJsonMcpEntry() {
   return {
@@ -395,12 +492,21 @@ function detectAgent(agentId, scope = 'local', options = {}) {
     home = homedir(),
     exists = existsSync,
   } = options;
+  const hasScopedDetectOverride = scope === 'global'
+    ? Object.prototype.hasOwnProperty.call(agent.detect ?? {}, 'global')
+    : Object.prototype.hasOwnProperty.call(agent.detect ?? {}, 'local');
+  const configuredPaths = scope === 'global'
+    ? (hasScopedDetectOverride ? (agent.detect?.global ?? []) : [agent.global])
+    : (hasScopedDetectOverride ? (agent.detect?.local ?? []) : [agent.local]);
+  const baseDir = scope === 'global' ? home : cwd;
 
-  if (scope === 'global') {
-    return exists(join(home, agent.global));
-  }
-
-  return exists(join(cwd, agent.local));
+  return configuredPaths.some((configuredPath) => {
+    if (!configuredPath) return false;
+    if (/^[A-Za-z]:\\|^\//.test(configuredPath)) {
+      return exists(configuredPath);
+    }
+    return exists(join(baseDir, configuredPath));
+  });
 }
 
 function hashContent(content) {
@@ -614,6 +720,15 @@ function resolveTargetPath(target, options = {}) {
 }
 
 function resolveMcpTarget(agentId, scope, options = {}) {
+  const mcpMode = getAgentMcpMode(agentId);
+  if (mcpMode === 'none') {
+    return {
+      kind: 'none',
+      pathHints: ['MCP automation is not yet supported for this harness.'],
+      snippetKind: 'stdio',
+    };
+  }
+
   const adapter = MCP_ADAPTERS[agentId];
   if (!adapter) {
     return {
@@ -770,6 +885,13 @@ function describeTargetPaths(target, options = {}) {
   return target.pathHints ?? [];
 }
 
+function formatMcpTargetLabel(targetPaths = []) {
+  if (targetPaths.length === 0) {
+    return '';
+  }
+  return targetPaths.join(' or ');
+}
+
 function printManualMcpInstructions(agentId, scope, options = {}) {
   const logger = options.logger ?? log;
   const target = resolveMcpTarget(agentId, scope, options);
@@ -777,17 +899,14 @@ function printManualMcpInstructions(agentId, scope, options = {}) {
   const pathHints = describeTargetPaths(target, options);
   const snippetKind = target.entryKind === 'opencode' ? 'opencode' : (target.snippetKind ?? 'stdio');
 
-  logger(`\n${agentName}: configure MCP manually.`);
-  if (target.note) {
-    logger(`  ${target.note}`);
-  }
+  logger(`\n${agentName}: manual MCP setup`);
   if (pathHints.length > 0) {
-    logger(`  Target: ${pathHints.join(' or ')}`);
+    logger(`  Target: ${formatMcpTargetLabel(pathHints)}`);
   }
   logger(renderMcpSnippet(snippetKind));
   const followUp = getMcpFollowUpInstructions(agentId, scope, options);
   if (followUp.command) {
-    logger(`  Run next: ${followUp.command}`);
+    logger(`  Next: ${followUp.command}`);
   } else if (followUp.note) {
     logger(`  Next: ${followUp.note}`);
   }
@@ -850,6 +969,16 @@ export function getMcpRegistrationStatus(agentId, scope, options = {}) {
   } = options;
   const target = resolveMcpTarget(agentId, scope, { cwd, home, exists });
   const targetPaths = describeTargetPaths(target, { cwd, home, exists });
+
+  if (target.kind === 'none') {
+    return {
+      agentId,
+      status: 'unsupported',
+      target,
+      targetPaths,
+      reason: 'unsupported',
+    };
+  }
 
   if (target.kind === 'manual') {
     return {
@@ -954,6 +1083,11 @@ export function configureMcpForAgent(agentId, scope, options = {}) {
   const target = resolveMcpTarget(agentId, scope, { cwd, home, exists });
   const agentName = AGENTS[agentId]?.name ?? agentId;
 
+  if (target.kind === 'none') {
+    logger(`  ${agentName}: MCP automation is not yet supported for this harness`);
+    return { agentId, status: 'unsupported', targetPaths: describeTargetPaths(target, { cwd, home, exists }) };
+  }
+
   if (target.kind === 'manual') {
     printManualMcpInstructions(agentId, scope, { cwd, home, exists, logger });
     return { agentId, status: 'manual', targetPaths: describeTargetPaths(target, { cwd, home, exists }) };
@@ -1006,6 +1140,7 @@ function summarizeMcpStatuses(statuses, logger = log) {
   const configured = statuses.filter((status) => status.status === 'configured');
   const actionable = statuses.filter((status) => status.status === 'missing' || status.status === 'invalid');
   const unknown = statuses.filter((status) => status.status === 'unknown');
+  const unsupported = statuses.filter((status) => status.status === 'unsupported');
 
   if (configured.length > 0) {
     logger(`MCP already registered for: ${configured.map((status) => AGENTS[status.agentId]?.name ?? status.agentId).join(', ')}`);
@@ -1015,7 +1150,11 @@ function summarizeMcpStatuses(statuses, logger = log) {
     logger(`MCP status could not be verified automatically for: ${unknown.map((status) => AGENTS[status.agentId]?.name ?? status.agentId).join(', ')}`);
   }
 
-  return { configured, actionable, unknown };
+  if (unsupported.length > 0) {
+    logger(`MCP automation is not yet supported for: ${unsupported.map((status) => AGENTS[status.agentId]?.name ?? status.agentId).join(', ')}`);
+  }
+
+  return { configured, actionable, unknown, unsupported };
 }
 
 async function promptText(question) {
@@ -1261,13 +1400,12 @@ function isPromptAbort(err) {
 
 function buildWizardReviewSections({ targetAgent, isGlobal, flags, skillStatuses, mcpStatuses, globalConfigStatus }) {
   const sections = [];
-  if (!isGlobal && !targetAgent) {
-    sections.push({ id: 'agents', label: 'Agent selection' });
-  }
   if (skillStatuses.some((status) => status.status !== 'current')) {
     sections.push({ id: 'skills', label: 'Skill actions' });
+  } else if (skillStatuses.length > 0) {
+    sections.push({ id: 'skills', label: 'Skill actions' });
   }
-  if (mcpStatuses.some((status) => status.status !== 'configured')) {
+  if (mcpStatuses.some((status) => status.status !== 'configured' && status.status !== 'unsupported')) {
     sections.push({ id: 'mcp', label: 'MCP setup' });
   }
   if (!flags.noDocs && !isGlobal) {
@@ -1285,12 +1423,12 @@ export function getInteractiveAgentGroups(options = {}) {
     agents = AGENTS,
   } = options;
   const groups = [];
-  const sharedAgentsEntry = orderedAgentIds.filter((agentId) => agents[agentId]?.local === '.agents/skills');
+  const sharedAgentsEntry = orderedAgentIds.filter((agentId) => agents[agentId]?.local === '.agents/skills' && agents[agentId]?.showInUniversalList !== false);
 
   if (sharedAgentsEntry.length > 0) {
     groups.push({
       id: 'shared-agents-skills',
-      label: `.agents/skills (${sharedAgentsEntry.map((agentId) => agents[agentId]?.name ?? agentId).join(', ')})`,
+      label: `.agents/skills (${sharedAgentsEntry.filter((agentId) => agents[agentId]?.showInUniversalList !== false).map((agentId) => agents[agentId]?.name ?? agentId).join(', ')})`,
       agentIds: sharedAgentsEntry,
     });
   }
@@ -1341,13 +1479,27 @@ export function getInteractiveMcpGroups(mcpStatuses = []) {
     });
   }
 
-  return [...grouped.values()].map((group) => {
+  const baseGroups = [...grouped.values()].map((group) => {
     const agentNames = group.agentIds.map((agentId) => AGENTS[agentId]?.name ?? agentId).join(', ');
-    const actionLabel = group.status === 'unknown' ? 'show manual instructions' : 'configure automatically';
-    const targetLabel = group.targetPaths.length > 0 ? ` -> ${group.targetPaths.join(' or ')}` : '';
+    const actionLabel = group.status === 'unknown' ? '?' : '+';
     return {
       ...group,
-      label: `${agentNames} (${actionLabel})${targetLabel}`,
+      actionLabel,
+      agentNames,
+      targetLabel: group.targetPaths.length > 0 ? formatMcpTargetLabel(group.targetPaths) : '',
+    };
+  });
+
+  const maxBaseWidth = baseGroups.reduce((max, group) => {
+    const width = `${group.actionLabel} ${group.agentNames}`.length;
+    return Math.max(max, width);
+  }, 0);
+
+  return baseGroups.map((group) => {
+    const baseLabel = `${group.actionLabel} ${group.agentNames}`.padEnd(maxBaseWidth, ' ');
+    return {
+      ...group,
+      label: group.targetLabel ? `${baseLabel} -> ${group.targetLabel}` : baseLabel,
     };
   });
 }
@@ -1369,6 +1521,7 @@ function buildDefaultWizardState({
     })),
     mcpActions: Object.fromEntries(mcpStatuses.map((status) => {
       if (status.status === 'configured') return [status.agentId, 'configured'];
+      if (status.status === 'unsupported') return [status.agentId, 'unsupported'];
       if (status.status === 'missing' || status.status === 'invalid') return [status.agentId, 'configure'];
       return [status.agentId, 'manual'];
     })),
@@ -1442,10 +1595,10 @@ export function formatWizardPlan(plan, options = {}) {
   lines.push(`Agents: ${plan.selectedAgents.length > 0 ? plan.selectedAgents.map((agentId) => AGENTS[agentId]?.name ?? agentId).join(', ') : 'none'}`);
 
   const skillActions = plan.skillPlan.filter((item) => item.action !== 'current' && item.action !== 'skip');
-  lines.push(`Skills: ${skillActions.length > 0 ? skillActions.map((item) => `${AGENTS[item.agentId]?.name ?? item.agentId} -> ${item.action}`).join('; ') : 'no changes'}`);
+  lines.push(`Skills: ${skillActions.length > 0 ? formatGroupedPlanActions(skillActions) : 'no changes'}`);
 
   const mcpActions = plan.mcpPlan.filter((item) => item.action !== 'configured');
-  lines.push(`MCP: ${mcpActions.length > 0 ? mcpActions.map((item) => `${AGENTS[item.agentId]?.name ?? item.agentId} -> ${item.action}`).join('; ') : 'already configured'}`);
+  lines.push(`MCP: ${mcpActions.length > 0 ? formatGroupedPlanActions(mcpActions) : 'already configured'}`);
 
   if (!isGlobal && !flags.noDocs) {
     const docsActions = plan.docsPlan.filter((item) => item.action !== 'unchanged' && item.action !== 'skip');
@@ -1469,6 +1622,19 @@ export function formatWizardPlan(plan, options = {}) {
   }
 
   return lines.join('\n');
+}
+
+function formatGroupedPlanActions(items) {
+  const grouped = new Map();
+  for (const item of items) {
+    const existing = grouped.get(item.action) ?? [];
+    existing.push(AGENTS[item.agentId]?.name ?? item.agentId);
+    grouped.set(item.action, existing);
+  }
+
+  return [...grouped.entries()]
+    .map(([action, agentNames]) => `${action}: ${agentNames.join(', ')}`)
+    .join('; ');
 }
 
 export function createInteractiveWizard(overrides = {}) {
@@ -1502,34 +1668,22 @@ export function createInteractiveWizard(overrides = {}) {
         throw err;
       }
     },
-    async pickSkillActions({ skillStatuses, force = false }) {
-      if (force) {
-        return Object.fromEntries(skillStatuses.map((status) => {
-          if (status.status === 'missing') return [status.agentId, 'install'];
-          if (status.status === 'outdated' || status.status === 'invalid') return [status.agentId, 'update'];
-          return [status.agentId, 'current'];
-        }));
-      }
-
-      const actionable = skillStatuses.filter((status) => status.status === 'missing' || status.status === 'outdated' || status.status === 'invalid');
-      if (actionable.length === 0) {
-        return Object.fromEntries(skillStatuses.map((status) => [status.agentId, 'current']));
-      }
-
+    async pickSkillActions({ skillStatuses, force = false, selectedAgentIds = [] }) {
       try {
         const chosen = await checkboxPrompt({
-          message: 'Choose which agent skills to install or update',
-          choices: actionable.map((status) => ({
-            name: `${AGENTS[status.agentId]?.name ?? status.agentId} (${status.status})`,
+          message: 'Choose which detected agents to keep in scope (+ new, ~ update, = current)',
+          choices: skillStatuses.map((status) => ({
+            name: formatSkillSelectionLabel(status),
             value: status.agentId,
-            checked: true,
+            checked: selectedAgentIds.includes(status.agentId),
           })),
+          required: true,
         });
 
         return Object.fromEntries(skillStatuses.map((status) => {
-          if (status.status === 'current') return [status.agentId, 'current'];
           const selected = chosen.includes(status.agentId);
-          if (!selected) return [status.agentId, 'skip'];
+          if (!selected) return [status.agentId, 'ignore'];
+          if (status.status === 'current') return [status.agentId, 'current'];
           return [status.agentId, status.status === 'missing' ? 'install' : 'update'];
         }));
       } catch (err) {
@@ -1559,6 +1713,7 @@ export function createInteractiveWizard(overrides = {}) {
 
         return Object.fromEntries(mcpStatuses.map((status) => {
           if (status.status === 'configured') return [status.agentId, 'configured'];
+          if (status.status === 'unsupported') return [status.agentId, 'unsupported'];
           if (!selectedAgentIds.includes(status.agentId)) return [status.agentId, 'skip'];
           if (status.status === 'unknown') return [status.agentId, 'manual'];
           return [status.agentId, 'configure'];
@@ -1691,12 +1846,13 @@ async function runInteractiveInitWizard({
   logger = log,
 }) {
   let selectedAgents = [...initialSelectedAgents];
+  const canChooseFromFullAgentList = !isGlobal && !targetAgent;
   let discovery = null;
   let state = null;
 
-  const refreshDiscovery = () => {
+  const refreshDiscovery = (agentIds = selectedAgents) => {
     const packagedSkill = getPackagedSkillMetadata({ cwd });
-    const skillStatuses = getSkillInstallationStatuses(selectedAgents, scope, {
+    const skillStatuses = getSkillInstallationStatuses(agentIds, scope, {
       cwd,
       home,
       packagedSkillHash: packagedSkill.hash,
@@ -1721,15 +1877,7 @@ async function runInteractiveInitWizard({
     });
   };
 
-  if (!isGlobal && !targetAgent) {
-    const agentChoice = await wizard.pickAgents({ detectedAgentIds: detectedAgents, orderedAgentIds: listAgentIds() });
-    if (agentChoice.cancelled) {
-      return { cancelled: true };
-    }
-    selectedAgents = agentChoice.selectedAgentIds;
-  }
-
-  refreshDiscovery();
+  refreshDiscovery(canChooseFromFullAgentList ? listAgentIds() : selectedAgents);
 
   const reviewSections = buildWizardReviewSections({
     targetAgent,
@@ -1740,31 +1888,27 @@ async function runInteractiveInitWizard({
     globalConfigStatus: discovery.globalConfigStatus,
   });
 
-  let section = reviewSections.find((entry) => entry.id !== 'agents')?.id ?? 'review';
+  let section = reviewSections[0]?.id ?? 'review';
 
   while (true) {
-    if (section === 'agents') {
-      const agentChoice = await wizard.pickAgents({ detectedAgentIds: detectedAgents, orderedAgentIds: listAgentIds() });
-      if (agentChoice.cancelled) {
-        return { cancelled: true };
-      }
-      selectedAgents = agentChoice.selectedAgentIds;
-      refreshDiscovery();
-      section = reviewSections.find((entry) => entry.id === 'skills')?.id
-        ?? reviewSections.find((entry) => entry.id === 'mcp')?.id
-        ?? reviewSections.find((entry) => entry.id === 'docs')?.id
-        ?? reviewSections.find((entry) => entry.id === 'config')?.id
-        ?? 'review';
-      continue;
-    }
-
     if (section === 'skills') {
       const nextSkillActions = await wizard.pickSkillActions({
         skillStatuses: discovery.skillStatuses,
         force: flags.force,
+        selectedAgentIds: selectedAgents,
       });
       if (nextSkillActions === null) return { cancelled: true };
-      state.skillActions = nextSkillActions;
+      const nextSelectedAgents = discovery.skillStatuses
+        .filter((status) => nextSkillActions[status.agentId] !== 'ignore')
+        .map((status) => status.agentId);
+      selectedAgents = nextSelectedAgents;
+      refreshDiscovery(selectedAgents);
+      state.skillActions = Object.fromEntries(discovery.skillStatuses.map((status) => {
+        if (nextSkillActions[status.agentId] === 'ignore') {
+          return [status.agentId, 'ignore'];
+        }
+        return [status.agentId, nextSkillActions[status.agentId] ?? 'current'];
+      }));
       section = reviewSections.find((entry) => entry.id === 'mcp')?.id
         ?? reviewSections.find((entry) => entry.id === 'docs')?.id
         ?? reviewSections.find((entry) => entry.id === 'config')?.id
@@ -1847,6 +1991,7 @@ function applySkillPlan(plan, discovery, options = {}) {
   let current = 0;
   let skipped = 0;
   const skillResults = [];
+  const appliedTargets = new Map();
 
   if (plan.skillPlan.some((item) => item.action === 'install' || item.action === 'update')) {
     logger(`Installing to ${plan.selectedAgents.length > 0 ? 'selected' : 'no'} ${options.scope ?? 'local'} skills...\n`);
@@ -1871,16 +2016,44 @@ function applySkillPlan(plan, discovery, options = {}) {
       continue;
     }
 
+    if (item.action === 'ignore') {
+      logger('ignored');
+      skillResults.push({ agentId: item.agentId, status: 'ignored' });
+      continue;
+    }
+
+    const priorTargetResult = appliedTargets.get(targetSkillsDir);
+    if (priorTargetResult) {
+      logger(`shared target (${priorTargetResult.status} via ${priorTargetResult.primaryAgentName})`);
+      skillResults.push({
+        agentId: item.agentId,
+        status: priorTargetResult.status,
+        reason: 'shared-target',
+        sharedWith: priorTargetResult.primaryAgentId,
+      });
+      continue;
+    }
+
     const result = copySkill(discovery.packagedSkill.sourceDir, targetSkillsDir);
     if (result.success) {
       if (item.action === 'install') {
         logger('installed');
         installed++;
         skillResults.push({ agentId: item.agentId, status: 'installed' });
+        appliedTargets.set(targetSkillsDir, {
+          status: 'installed',
+          primaryAgentId: item.agentId,
+          primaryAgentName: agentName,
+        });
       } else {
         logger('updated');
         updated++;
         skillResults.push({ agentId: item.agentId, status: 'updated' });
+        appliedTargets.set(targetSkillsDir, {
+          status: 'updated',
+          primaryAgentId: item.agentId,
+          primaryAgentName: agentName,
+        });
       }
     } else {
       logger(`failed (${result.reason})`);
@@ -1902,6 +2075,12 @@ function applyMcpPlan(plan, scope, options = {}) {
   for (const item of plan.mcpPlan) {
     if (item.action === 'configured') {
       results.push({ agentId: item.agentId, status: 'configured', targetPaths: item.targetPaths });
+      continue;
+    }
+
+    if (item.action === 'unsupported') {
+      logger(`  ${AGENTS[item.agentId]?.name ?? item.agentId}: MCP automation is not yet supported for this harness`);
+      results.push({ agentId: item.agentId, status: 'unsupported', targetPaths: item.targetPaths });
       continue;
     }
 
@@ -1959,6 +2138,12 @@ export function resolveDetectedAgents({ targetAgent, scope, options = {} }) {
   }
 
   return Object.keys(AGENTS).filter((agentId) => detectAgent(agentId, scope, options));
+}
+
+function formatSupportedAgentsList() {
+  return Object.entries(AGENTS)
+    .map(([id, agent]) => `  ${id.padEnd(16)} ${agent.name} (${formatSupportLabel(id)})`)
+    .join('\n');
 }
 
 function getScope(flags) {
@@ -2226,13 +2411,14 @@ Examples:
 Init can also register ragi with the selected agent host(s).
 Init checks MCP registration status first and only prompts for agents that still need setup.
 MCP registration is global by default; repo-local MCP config is treated as an advanced override.
-Unsupported agents receive manual MCP registration instructions instead of automatic file edits.
+Harnesses are labeled as full, manual MCP, or skills only.
+Manual MCP harnesses receive next-step instructions; skills-only harnesses skip MCP automation.
 Init also checks ~/.config/ragi/config.json and can scaffold it when missing or invalid.
 .ragrc remains an optional project override for repo-specific runtime settings.
 Recommended embedding models: ollama -> nomic-embed-text, transformers_js -> Xenova/all-MiniLM-L6-v2, llama_cpp -> an embedding-capable model served by your llama.cpp instance.
   
 Supported agents:
-${Object.entries(AGENTS).map(([id, a]) => `  ${id.padEnd(12)} ${a.name}`).join('\n')}`);
+${formatSupportedAgentsList()}`);
 }
 
 export async function main(parsed = parseArgs()) {
