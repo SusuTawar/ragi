@@ -1,6 +1,9 @@
 # dependencies
 node_modules
 
+# bun lock (use npm for this project)
+bun.lock
+
 # build output
 out
 dist
